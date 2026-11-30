@@ -1,4 +1,5 @@
 """Compile a Preview workload from public origins planned by trusted control."""
+import base64
 import copy
 from pathlib import PurePosixPath
 import re
@@ -18,6 +19,21 @@ def origin(value):
             or not re.fullmatch('[a-z0-9.-]+', parsed.hostname)):
         raise ValueError('Preview requires a planned HTTPS origin without credentials or query data')
     return parsed.hostname, parsed.path.rstrip('/'), urlunsplit(('https', parsed.netloc, '', '', ''))
+
+
+def development_clerk_issuer(key):
+    error = 'Preview requires a valid development Clerk publishable key'
+    if not isinstance(key, str) or not key.startswith('pk_test_') or len(key) > 256:
+        raise ValueError(error)
+    encoded_host = key.removeprefix('pk_test_')
+    try:
+        decoded_host = base64.b64decode(encoded_host + '=' * (-len(encoded_host) % 4), validate=True).decode('ascii')
+    except ValueError as exc:
+        raise ValueError(error) from exc
+    host = re.fullmatch(r'([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.clerk\.accounts\.dev)\$', decoded_host)
+    if not host:
+        raise ValueError(error)
+    return 'https://' + host[1]
 
 
 def project(root, config, environment, release):
@@ -79,11 +95,19 @@ def project(root, config, environment, release):
                     or not isinstance(requested, list) or not requested or not set(requested) <= set(origins)):
                 raise ValueError('Preview selects an undeclared public origin carrier')
             service['environment'][name] = ','.join(dict.fromkeys(origins[key] for key in requested))
-        for name, kind in policy.get('clerk_urls', {}).items():
+        clerk_urls = policy.get('clerk_urls', {})
+        clerk_key = environment.get('COOKBOOK_PREVIEW_CLERK_KEY')
+        clerk_issuer = development_clerk_issuer(clerk_key) if clerk_urls and clerk_key else None
+        for name, kind in clerk_urls.items():
             key = {'issuer': 'COOKBOOK_PREVIEW_CLERK_ISSUER', 'jwks': 'COOKBOOK_PREVIEW_CLERK_JWKS_URL'}.get(kind)
             if name not in {'CLERK_ISSUER', 'CLERK_JWKS_URL'} or key is None:
                 raise ValueError('Preview selects an undeclared public Clerk carrier')
             value = environment.get(key)
+            if clerk_issuer:
+                expected = clerk_issuer if kind == 'issuer' else clerk_issuer + '/.well-known/jwks.json'
+                if value is not None and value != expected:
+                    raise ValueError('Preview Clerk URL differs from the development publishable key')
+                value = expected
             origin(value)
             service['environment'][name] = value
     readiness = []
