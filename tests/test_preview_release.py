@@ -1,5 +1,6 @@
 """Preview public origins are frozen into the tested full application graph."""
 from source_fixture import SDK_ROOT, write_source
+import base64
 import copy
 from pathlib import Path
 import sys
@@ -70,6 +71,22 @@ class PreviewRelease(unittest.TestCase):
         self.environment['COOKBOOK_PREVIEW_APP_ORIGIN']='https://pr-42.example.test'
         self.environment['COOKBOOK_PREVIEW_API_ORIGIN']='https://pr-42.example.test'
         with self.assertRaisesRegex(ValueError,'distinct PR subdomains'):self.project()
+
+    def test_preview_projects_clerk_urls_from_the_development_publishable_key(self):
+        self.policy['clerk_urls'] = {'CLERK_ISSUER': 'issuer', 'CLERK_JWKS_URL': 'jwks'}
+        write_source(self.root / 'deploy/preview.toml', self.policy)
+        encoded_host = base64.b64encode(b'preview-demo.clerk.accounts.dev$').decode().rstrip('=')
+        self.environment['COOKBOOK_PREVIEW_CLERK_KEY'] = 'pk_test_' + encoded_host
+        values = self.project()['workload']['services']['api']['environment']
+        self.assertEqual(values['CLERK_ISSUER'], 'https://preview-demo.clerk.accounts.dev')
+        self.assertEqual(values['CLERK_JWKS_URL'], 'https://preview-demo.clerk.accounts.dev/.well-known/jwks.json')
+        self.environment['COOKBOOK_PREVIEW_CLERK_ISSUER'] = 'https://other.clerk.accounts.dev'
+        with self.assertRaisesRegex(ValueError, 'differs from the development publishable key'):
+            self.project()
+        self.environment.pop('COOKBOOK_PREVIEW_CLERK_ISSUER')
+        self.environment['COOKBOOK_PREVIEW_CLERK_KEY'] = 'pk_live_' + encoded_host
+        with self.assertRaisesRegex(ValueError, 'development Clerk publishable key'):
+            self.project()
 
 
 if __name__=='__main__':unittest.main()
