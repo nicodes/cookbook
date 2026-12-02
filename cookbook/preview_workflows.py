@@ -78,7 +78,7 @@ def declaration(root, config):
     keys = {'version', 'project', 'komizo_ref', 'ttl_seconds', 'runner', 'up_timeout_minutes',
             'down_timeout_minutes', 'publish_timeout_minutes', 'origin_variables',
             'environment', 'secrets', 'health_paths', 'origin_layout', 'clerk_urls', 'publish_runner', 'validation_timeout_minutes',
-            'producer_timeout_minutes', 'handoff'}
+            'producer_timeout_minutes', 'handoff', 'public_same_origin_api'}
     if not isinstance(data, dict) or set(data)-keys or data.get('version') != 1:
         raise ValueError('unsupported Preview declaration')
     if config.get('recipe') not in {'react-native','godot-game'}:
@@ -94,6 +94,24 @@ def declaration(root, config):
     backend = any(route.get('target', {}).get('kind') == 'service' for route in workload['routes'])
     app = config.get('components', {}).get('app', {})
     bootstrap = recipe_schema.runtime_public_bootstrap(app, config['recipe'])
+    public_api = data.get('public_same_origin_api', False)
+    if type(public_api) is not bool:
+        raise ValueError('public_same_origin_api must be a boolean')
+    if public_api:
+        policy_path = config.get('lint', {}).get('auth_policy')
+        policy = read_source_data(relative(root, policy_path, exists=True), maximum=65536) if policy_path else {}
+        app_hosts = {route['host'] for route in workload['routes']
+                     if route.get('target', {}).get('kind') == 'asset' and route.get('path', '/') == '/'}
+        routes = [route for route in workload['routes'] if route.get('target', {}).get('kind') == 'service']
+        service = workload['services'].get(routes[0]['target']['name'], {}) if len(routes) == 1 else {}
+        if (config['recipe'] != 'react-native' or not recipe_schema.single_job_selected(config)
+                or policy.get('provider') != 'none' or policy.get('api') is not True
+                or bootstrap is not None or app.get('preview_variables')
+                or app.get('preview_environment', {}).get('EXPO_PUBLIC_API_URL', '/api') != '/api'
+                or len(app_hosts) != 1 or len(routes) != 1 or routes[0]['host'] not in app_hosts
+                or routes[0]['path'] != '/api/*' or routes[0].get('strip_prefix') is not True
+                or not service or service.get('environment_files') or data.get('handoff')):
+            raise ValueError('public Preview API requires a credential-free, same-origin /api service')
     if bootstrap is not None and not backend:
         raise ValueError('runtime public bootstrap requires a real native backend')
     if type(data.get('ttl_seconds')) is not int or not 60 <= data['ttl_seconds'] <= 259200:
@@ -111,11 +129,12 @@ def declaration(root, config):
         if key in data and (type(data[key]) is not int or not 1<=data[key]<=180):
             raise ValueError('Preview preserves explicit source/publication deadlines')
     clerk_urls = data.get('clerk_urls', {})
-    if (not isinstance(clerk_urls,dict) or (clerk_urls and not backend)
+    authenticated_backend = backend and not public_api
+    if (not isinstance(clerk_urls,dict) or (clerk_urls and not authenticated_backend)
             or set(clerk_urls)-{'CLERK_ISSUER','CLERK_JWKS_URL'}
             or any(not isinstance(value,str) or value not in {'issuer','jwks'} for value in clerk_urls.values())):
         raise ValueError('Preview Clerk URLs select only declared development issuer and JWKS carriers')
-    if backend and config['recipe']=='react-native':
+    if authenticated_backend and config['recipe']=='react-native':
         if (config.get('ci',{}).get('preview_environment')!='Preview'
                 or app.get('preview_environment',{}).get('EXPO_PUBLIC_API_URL') not in {'', '/api'}):
             raise ValueError('native Preview builds must retain same-origin API and the bounded development public key')
@@ -146,7 +165,8 @@ def declaration(root, config):
                     and route.get('target',{}).get('kind')=='service' for route in workload['routes']):
                 raise ValueError('Preview /api frontend requires an explicit app-host /api/* service route')
     origins = data.get('origin_variables', {})
-    if (not isinstance(origins,dict) or len(origins)>16 or (backend and not origins) or (not backend and origins)
+    if (not isinstance(origins,dict) or len(origins)>16
+            or (authenticated_backend and not origins) or (not authenticated_backend and origins)
             or any(not isinstance(name,str) or not NAME.fullmatch(name)
                 or name.startswith(('GITHUB_','MISE_','COOKBOOK_','KOMIZO_','TOOLS_','REQUEST_')) for name in origins)):
         raise ValueError('Preview must declare the native origin carriers')
@@ -154,9 +174,10 @@ def declaration(root, config):
         if (not isinstance(sources,list) or not sources or len(set(sources))!=len(sources)
                 or not set(sources) <= {'app','api'} or 'app' not in sources):
             raise ValueError('native origin carriers must include the resolved app origin')
-    secrets = data.get('secrets', ['CLERK_SECRET_KEY'] if backend else [])
+    secrets = data.get('secrets', ['CLERK_SECRET_KEY'] if authenticated_backend else [])
     if (not isinstance(secrets,list) or len(set(secrets))!=len(secrets)
-            or (backend and 'CLERK_SECRET_KEY' not in secrets) or (not backend and secrets) or not set(secrets)<=SECRET_NAMES):
+            or (authenticated_backend and 'CLERK_SECRET_KEY' not in secrets)
+            or (not authenticated_backend and secrets) or not set(secrets)<=SECRET_NAMES):
         raise ValueError('Preview accepts only explicitly named development credentials')
     literals = data.get('environment', {})
     reserved = {'CLERK_SECRET_KEY','CLERK_PUBLISHABLE_KEY','CLERK_AUTHORIZED_PARTIES', *clerk_urls,
@@ -173,8 +194,9 @@ def declaration(root, config):
     if (not isinstance(health,dict) or set(health)!=({'app','api'} if backend else {'app'})
             or any(not isinstance(path,str) or not re.fullmatch('/[A-Za-z0-9/_-]*',path) for path in health.values())):
         raise ValueError('Preview health checks require bounded app/API paths')
-    mode=data.get('origin_layout','subdomain' if backend else 'resolved')
-    if mode not in ({'subdomain'} if backend else {'resolved','subdomain'}):
+    mode=data.get('origin_layout','subdomain' if authenticated_backend else 'resolved')
+    supported_modes = {'resolved'} if public_api else ({'subdomain'} if backend else {'resolved', 'subdomain'})
+    if mode not in supported_modes:
         raise ValueError('the Clerk Preview contract currently requires distinct PR origins')
     ci=ci_settings(config)
     return {**data, 'secrets':secrets, 'environment':literals, 'origin_layout':mode,
