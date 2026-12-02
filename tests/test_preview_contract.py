@@ -114,6 +114,34 @@ class PreviewDeclaration(unittest.TestCase):
         with patch.object(preview.images,'definition',return_value=self.definition):
             return preview.declaration(self.root,self.config)
 
+    def test_public_api_preview_has_one_origin_and_no_development_credentials(self):
+        self.data.update(public_same_origin_api=True, origin_variables={}, secrets=[])
+        self.config['ci']['single_job'] = True
+        self.config['components']['app'].pop('preview_variables')
+        self.config['lint'] = {'auth_policy': 'tests/auth.toml'}
+        policy = self.root / 'tests/auth.toml'
+        write_source(policy, {'provider': 'none', 'api': True})
+        self.write()
+        source = self.root / 'deploy/application.toml'
+        app = read_source(source)
+        with self.assertRaisesRegex(ValueError, 'credential-free, same-origin'):
+            self.declaration()
+        app['workload']['routes'].pop()
+        write_source(source, app)
+        declaration = self.declaration()
+        self.assertTrue(declaration['backend'])
+        self.assertEqual(declaration['secrets'], [])
+        self.assertEqual(declaration['origin_layout'], 'resolved')
+        for changed in [{'provider': 'none', 'api': False}, {'provider': 'clerk', 'api': True}]:
+            write_source(policy, changed)
+            with self.subTest(policy=changed), self.assertRaisesRegex(ValueError, 'credential-free, same-origin'):
+                self.declaration()
+        write_source(policy, {'provider': 'none', 'api': True})
+        app['workload']['services']['api']['environment_files'] = ['runtime']
+        write_source(source, app)
+        with self.assertRaisesRegex(ValueError, 'credential-free, same-origin'):
+            self.declaration()
+
     def runtime_bootstrap(self):
         app=self.config['components']['app']
         app.pop('preview_variables')

@@ -57,9 +57,17 @@ def project(root, config, environment, release):
         raise ValueError('Preview projection requires one frontend and at most one public backend')
     api_name = next(iter(api_names), None)
     api_host = api_path = api_origin = None
+    public_api = policy.get('public_same_origin_api') is True
+    if public_api and api_name is None:
+        raise ValueError('public Preview API requires its planned application-host /api route')
     if api_name is not None:
         api_host, api_path, api_origin = origin(environment.get('COOKBOOK_PREVIEW_API_ORIGIN'))
-        if app_path or api_path or app_host == api_host:
+        if public_api:
+            if (app_path or api_path != '/api' or app_host != api_host or len(api_routes) != 1
+                    or api_routes[0]['host'] != assets[0]['host'] or api_routes[0]['path'] != '/api/*'
+                    or api_routes[0].get('strip_prefix') is not True):
+                raise ValueError('public Preview API requires its planned application-host /api route')
+        elif app_path or api_path or app_host == api_host:
             raise ValueError('authenticated Preview backends require their declared distinct PR subdomains')
     result = copy.deepcopy(release)
     projected = result['workload']
@@ -75,7 +83,12 @@ def project(root, config, environment, release):
         exact = copy.deepcopy(route)
         exact['path'] = app_path
         projected['routes'].insert(0, exact)
-    if api_name is not None:
+    if public_api and api_name is not None:
+        backend = copy.deepcopy(api_routes[0])
+        backend['host'] = app_host
+        projected['routes'].insert(0, backend)
+        projected['services'][api_name].setdefault('environment', {}).update(policy.get('environment', {}))
+    elif api_name is not None:
         dedicated = next((item for item in api_routes if item['host'] != primary_host), api_routes[0])
         backend = copy.deepcopy(dedicated)
         backend.update(host=api_host, path='/')

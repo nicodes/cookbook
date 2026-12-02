@@ -72,6 +72,26 @@ class PreviewRelease(unittest.TestCase):
         self.environment['COOKBOOK_PREVIEW_API_ORIGIN']='https://pr-42.example.test'
         with self.assertRaisesRegex(ValueError,'distinct PR subdomains'):self.project()
 
+    def test_public_api_projects_only_its_application_host_and_path(self):
+        self.policy.update(public_same_origin_api=True, origin_variables={})
+        write_source(self.root / 'deploy/preview.toml', self.policy)
+        app = 'https://pr-42.example.test'
+        self.environment['COOKBOOK_PREVIEW_API_ORIGIN'] = app + '/api'
+        source = self.release['workload']
+        source['routes'].pop()
+        source['routes'][0]['strip_prefix'] = True
+        source['services'] = {'api': {'artifact': 'api'}}
+        source['jobs'] = {}
+        source['readiness'][0]['url'] = 'https://app.example.test/api/readyz'
+        result = self.project()['workload']
+        self.assertEqual([(route['host'], route['path']) for route in result['routes']],
+                         [('pr-42.example.test', '/api/*'), ('pr-42.example.test', '/')])
+        self.assertTrue(result['routes'][0]['strip_prefix'])
+        self.assertEqual(result['readiness'][0]['url'], app + '/api/readyz')
+        self.environment['COOKBOOK_PREVIEW_API_ORIGIN'] = 'https://pr-42-api.example.test'
+        with self.assertRaisesRegex(ValueError, 'application-host /api'):
+            self.project()
+
     def test_preview_projects_clerk_urls_from_the_development_publishable_key(self):
         self.policy['clerk_urls'] = {'CLERK_ISSUER': 'issuer', 'CLERK_JWKS_URL': 'jwks'}
         write_source(self.root / 'deploy/preview.toml', self.policy)
