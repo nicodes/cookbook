@@ -46,7 +46,8 @@ def caddy_binary(root, environment):
 
 
 def setup(root, config, environment, run):
-    if not config.get('components', {}).get('assets') or sys.platform != 'linux':
+    components = config.get('components', {})
+    if sys.platform != 'linux' or not (components.get('assets') or components.get('headless')):
         return
     prepare(root, environment, run)
 
@@ -80,6 +81,12 @@ def context(root, config, environment, *, upstreams=None, hostname=None, variant
     release = deployment.verify(root, environment, directory=packet, expected_source=expected_source)
     selected = [route for route in release['workload']['routes']
                 if route.get('target', {}).get('kind') == 'asset' and (hostname is None or route['host'] == hostname)]
+    if config.get('components', {}).get('headless'):
+        selected = [route for route in release['workload']['routes']
+                    if route.get('target', {}).get('kind') == 'service' and route['path'] == '/'
+                    and (hostname is None or route['host'] == hostname)]
+        if len(selected) != 1:
+            raise ValueError('headless workload fixture requires one selected root service route')
     if not selected:
         raise ValueError('workload browser fixture requires an admitted asset route')
     hostname = selected[0]['host']
@@ -97,7 +104,7 @@ def context(root, config, environment, *, upstreams=None, hostname=None, variant
         directory = Path(directory)
         assets = directory / 'assets'
         assets.mkdir(mode=0o700)
-        for name, value in release['workload']['assets'].items():
+        for name, value in release['workload'].get('assets', {}).items():
             record = next(item for item in config['components']['assets'] if item['name'] == value['artifact'])
             artifact_packet.unpack_static(packet / 'static' / (value['artifact'] + '.tar.gz'), assets / name,
                 max_bytes=record['max_bytes'], max_file_bytes=record['max_file_bytes'],

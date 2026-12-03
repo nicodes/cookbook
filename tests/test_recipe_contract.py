@@ -28,6 +28,21 @@ def recipe(family='react-native', **values):
 
 
 class StrictRecipeContract(unittest.TestCase):
+    def test_headless_application_builds_its_services_without_exporting_a_client(self):
+        config = configuration.validate_data(recipe(components={'headless': True}))
+        root = Path('/unused')
+        with patch.object(react_native, 'phase'), patch.object(node_component, 'build'), \
+                patch.object(node_component, 'link'), patch.object(react_native, 'export_client') as export, \
+                patch.object(images, 'validate_application'), patch.object(images, 'stage_empty_directories'), \
+                patch.object(react_native, 'build_rust') as build, \
+                patch.object(react_native, 'cargo_records', return_value=[]):
+            react_native.prepare_build_outputs(root, config, {})
+            export.assert_not_called()
+            build.assert_called_once_with(root, config, {})
+        for component in ['app', 'playwright', 'workload_browser']:
+            with self.subTest(component=component), self.assertRaises(ValueError):
+                configuration.validate_data(recipe(components={'headless': True, component: {}}))
+
     def test_unknown_family_top_component_and_policy_shapes_fail_closed(self):
         values = [recipe('native'), recipe(version=True), recipe(commands={'test': 'true'}),
             recipe(components={'new_task': {}}), recipe(components={'app': {'unknown': True}}),
