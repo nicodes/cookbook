@@ -207,12 +207,14 @@ class SnapshotApplicationBoundary(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):restore.load_config(path)
 
     def test_restore_removes_api_before_database_context_on_success_and_body_failure(self):
-        for body_error in [None, RuntimeError('synthetic readiness refused')]:
+        for frontend, body_error in [(True, None), (False, None), (True, RuntimeError('synthetic readiness refused'))]:
             active = set(); events = []
             release = copy.deepcopy(self.release)
             artifact = {'kind': 'image', 'reference': 'ghcr.io/example/demo-api@sha256:'+'e'*64,
                 'config_digest': 'sha256:'+'f'*64}
             release['artifacts'] = {'api': artifact}
+            if frontend:
+                release['artifacts']['web'] = {'kind': 'archive', 'digest': 'sha256:'+'a'*64}
             release['workload'] = {'services': {'api': {'artifact':'api','user':'10001:10001',
                 'limits':{'memory_bytes':32<<20,'memory_swap_bytes':32<<20,'milli_cpus':250,'pids':32}}}, 'routes': []}
             manifest = copy.deepcopy(self.manifest); manifest.update(project='demo',files={})
@@ -248,13 +250,18 @@ class SnapshotApplicationBoundary(unittest.TestCase):
                     (restore.native_runtime,'inspect',lambda *_:[{'Id':artifact['config_digest']}]),
                     (restore.native_runtime,'run',command),(restore,'private_credentials',lambda *_:({},[])),
                     (restore,'blob_mounts',lambda *_:[]),
-                    (restore.workload_fixture,'context',lambda *_a,**_k:nullcontext(SimpleNamespace(base_url='http://127.0.0.1',hostname='fixture.localhost'))),
                     (restore.urllib.request,'build_opener',lambda *_:opener)]:
                     stack.enter_context(patch.object(target,name,side_effect=value))
+                fixture = SimpleNamespace(base_url='http://127.0.0.1',hostname='fixture.localhost')
+                serve = stack.enter_context(patch.object(restore.workload_fixture,'context', return_value=nullcontext(fixture)))
                 stack.enter_context(patch.object(restore,'probe',side_effect=body_error))
                 if body_error is None:
                     result=restore.restore('demo',profile,'unused',self.root/'unused-key',environment={})
                     self.assertEqual(result['cleanup'],'passed')
+                    self.assertEqual(result['frontend_artifact'], 'passed' if frontend else 'not_applicable')
+                    self.assertEqual(result['http_assertions']['api_health'], 'passed')
+                    self.assertEqual('frontend_document' in result['http_assertions'], frontend)
+                    self.assertEqual(serve.call_count, int(frontend))
                 else:
                     with self.assertRaises(RuntimeError) as raised:
                         restore.restore('demo',profile,'unused',self.root/'unused-key',environment={})

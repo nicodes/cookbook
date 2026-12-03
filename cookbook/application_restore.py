@@ -320,28 +320,35 @@ def restore(project, config, export, key, *, packet=None, pull=False, environmen
                 runtime_images[service['artifact']]['config_digest'], *service.get('command', [])]
             native_runtime.run(command, environment=environment, capture_output=True, check=True, timeout=60)
             probe(database['container'], config['api_port'], config['health_path'], name, environment)
-            # The frontend is public immutable data, served without joining the private restore namespace.
-            fixture_config = {'components': {'assets': [{'name': name, 'max_bytes': 512 << 20,
-                'max_file_bytes': 128 << 20} for name, item in release['artifacts'].items() if item['kind'] == 'archive']}}
-            upstreams = {item['target']['name']: '127.0.0.1:1' for item in release['workload']['routes']
-                         if item.get('target', {}).get('kind') == 'service'}
-            with workload_fixture.context(Path.cwd(), fixture_config, environment, upstreams=upstreams,
-                    packet=selected, expected_source=release['source']) as fixture:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                with opener.open(urllib.request.Request(fixture.base_url + '/', headers={'Host': fixture.hostname}), timeout=10) as response:
-                    html = response.read(4 << 20).decode()
-                    if response.status != 200 or '<html' not in html.lower() or '<script' not in html.lower():
-                        raise ValueError('retained static artifact did not serve an application document')
+            static_artifacts = {name: value['digest'] for name, value in release['artifacts'].items()
+                                if value['kind'] == 'archive'}
+            http_assertions = {'api_health': 'passed'}
+            frontend = 'not_applicable'
+            if static_artifacts:
+                # Serve the immutable frontend outside the private restore namespace.
+                fixture_config = {'components': {'assets': [{'name': name, 'max_bytes': 512 << 20,
+                    'max_file_bytes': 128 << 20} for name in static_artifacts]}}
+                upstreams = {item['target']['name']: '127.0.0.1:1' for item in release['workload']['routes']
+                             if item.get('target', {}).get('kind') == 'service'}
+                with workload_fixture.context(Path.cwd(), fixture_config, environment, upstreams=upstreams,
+                        packet=selected, expected_source=release['source']) as fixture:
+                    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    with opener.open(urllib.request.Request(fixture.base_url + '/', headers={'Host': fixture.hostname}), timeout=10) as response:
+                        html = response.read(4 << 20).decode()
+                        if response.status != 200 or '<html' not in html.lower() or '<script' not in html.lower():
+                            raise ValueError('retained static artifact did not serve an application document')
+                frontend = 'passed'
+                http_assertions.update(frontend_document='passed', unknown_host_refusal='passed')
             recovery.validate_payload(payload, expected_project=project, expected_revision=manifest['revision'])
             result = {'version': 1, 'project': project, 'backend': 'postgresql', 'revision': manifest['revision'],
                 'snapshot_release': {'digest': digest, 'source': release['source'], 'provider': manifest['deployment']['provider']},
                 'scope': 'disposable authenticated snapshot restoration', 'current_source_ci_acceptance': False,
                 'network': 'none; shared isolated loopback only', 'published_ports': [],
                 'database_integrity': 'ok', 'database_restore': database['database_restore'], 'database_boot': 'passed',
-                'api_boot': 'passed', 'frontend_artifact': 'passed', 'media_integrity': 'passed',
-                'http_assertions': {'api_health': 'passed', 'frontend_document': 'passed', 'unknown_host_refusal': 'passed'},
+                'api_boot': 'passed', 'frontend_artifact': frontend, 'media_integrity': 'passed',
+                'http_assertions': http_assertions,
                 'images': {name: value['config_digest'] for name, value in runtime_images.items()},
-                'static_artifacts': {name: value['digest'] for name, value in release['artifacts'].items() if value['kind'] == 'archive'},
+                'static_artifacts': static_artifacts,
                 'files_restored': sum(name.startswith('files/') for name in manifest['files']),
                 'archive_sha256': evidence['archive_sha256'], 'ciphertext_sha256': snapshot.sha256(working / 'encrypted/snapshot.cms'),
                 'backup_verified_at': evidence['verified_at']}
