@@ -161,8 +161,10 @@ def source(root, environment, revision):
 
 
 def assets(root, config):
-    records = config.get('components', {}).get('assets', [])
-    if not isinstance(records, list) or not 1 <= len(records) <= 16:
+    components = config.get('components', {})
+    records = components.get('assets', [])
+    minimum = 0 if components.get('headless') is True else 1
+    if not isinstance(records, list) or not minimum <= len(records) <= 16:
         raise ValueError('application requires bounded static asset declarations')
     result = {}
     for record in records:

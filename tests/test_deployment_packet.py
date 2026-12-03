@@ -24,6 +24,14 @@ class DeploymentPacketTests(unittest.TestCase):
             'routes': [{'host': 'app.example.test', 'path': '/', 'target': {'kind': 'asset', 'name': 'web'}}],
             'readiness': [{'url': 'https://app.example.test/', 'status': 200}]}
 
+    def test_only_headless_builds_can_omit_static_assets(self):
+        root = Path(__file__).parent
+        self.assertEqual(deployment.assets(root, {'components': {'headless': True}}), {})
+        with self.assertRaisesRegex(ValueError, 'bounded static asset declarations'):
+            deployment.assets(root, {'components': {}})
+        with self.assertRaisesRegex(ValueError, 'bounded static asset declarations'):
+            deployment.assets(root, {'components': {'headless': True, 'assets': {}}})
+
     def test_static_manifest_matches_protocol_vector(self):
         body = deployment.static_manifest('sha256:' + 'a' * 64, 123)
         value = json.loads(body)
