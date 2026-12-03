@@ -300,6 +300,19 @@ def prepare_build_outputs(root, config, environment):
     phase(root, config, environment, 'pre_packages')
     node_component.build(root, packages(config), environment, run)
     node_component.link(root, config, environment, run)
+    if not config.get('components', {}).get('headless', False):
+        export_client(root, config, app, environment)
+    phase(root, config, environment, 'post_public')
+    images.validate_application(root, config, environment, run)
+    build_rust(root, config, environment)
+    records = cargo_records(config, environment)
+    if records:
+        cargo().validate_build(root, records, environment, run)
+    images.stage_empty_directories(root, config)
+    phase(root, config, environment, 'pre_images')
+
+
+def export_client(root, config, app, environment):
     phase(root, config, environment, 'pre_export')
     directory = relative(root, app_directory(config), exists=True)
     run(sdk_environment.python_entry(str(TOOLS / 'helpers/export-web.py'), '--app', str(directory)), root, environment)
@@ -327,14 +340,6 @@ def prepare_build_outputs(root, config, environment):
         shutil.copytree(exported, target)
         if app.get('release_file'):
             (target / 'release.json').write_text(json.dumps({'revision': environment['APP_VERSION']}) + '\n')
-    phase(root, config, environment, 'post_public')
-    images.validate_application(root, config, environment, run)
-    build_rust(root, config, environment)
-    records = cargo_records(config, environment)
-    if records:
-        cargo().validate_build(root, records, environment, run)
-    images.stage_empty_directories(root, config)
-    phase(root, config, environment, 'pre_images')
 
 
 def build(root, config, environment):

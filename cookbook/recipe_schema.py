@@ -41,7 +41,7 @@ COMPONENT_FIELDS = {
     'godot-addon': {'addon_dependencies', 'browser', 'fixture_exports', 'python'},
     'rust-cli': {'browser', 'build_checks', 'fixtures', 'native', 'native_tools',
                  'python', 'runtime', 'rust', 'rust_tests', 'ui'},
-    'react-native': {'app', 'assets', 'image_security', 'workload_browser', 'development_database', 'fixture_images', 'empty_directories',
+    'react-native': {'app', 'headless', 'assets', 'image_security', 'workload_browser', 'development_database', 'fixture_images', 'empty_directories',
                      'images', 'image_bases', 'module_link', 'native', 'playwright', 'postgres_fixture',
                      'recovery_fixture', 'rust', 'rust_images', 'rust_tests'},
     'godot-game': {'asset_fixtures', 'assets', 'browser', 'fixture_images', 'godot',
@@ -257,6 +257,10 @@ def validate_data(data):
                    'acceptance_timeout', 'validation_timeout', 'acceptance', 'attestation_platforms'})
         closed(data['publication'], fields, 'publication')
     components = data.get('components', {})
+    if 'headless' in components:
+        if (components['headless'] is not True or 'app' in components
+                or 'workload_browser' in components or 'playwright' in components):
+            raise ValueError('headless application delivery excludes client exports and browser fixtures')
     if 'app' in components:
         closed(components['app'], APP_FIELDS, 'application component')
         runtime_public_bootstrap(components['app'], family)
