@@ -50,7 +50,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
@@ -182,7 +182,7 @@ class Generation(Source):
         self.assertEqual(single_job_workflows.required_checks(self.config), CHECKS)
         rows = re.findall(r'^          - id: .*\n            runner: .*\n            platform: (.*)\n            arch: (.*)\n', GOLDEN, flags=re.MULTILINE)
         self.assertEqual(['Build and test (' + platform + '-' + arch + ')' for platform, arch in rows], CHECKS)
-        self.assertIn("case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n", GOLDEN)
+        self.assertIn("case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n", GOLDEN)
 
     def test_dependency_policy_must_list_every_platform_check_and_no_aggregate(self):
         listed = json.dumps(CHECKS)

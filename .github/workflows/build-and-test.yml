@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test
     if: ${{ (always()) && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     needs: [native-cache-shell, test, single-job, single-job-rust-cli, single-job-second-wave, windows-sdk-setup, ubuntu-mirrors, ubuntu-ci-setup, postgresql-client]
     runs-on: ubuntu-24.04
@@ -52,11 +52,11 @@ jobs:
           print('Complete provider verification passed')
           PY
   native-cache-shell:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test compiler cache
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test compiler cache
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     uses: ./.github/workflows/native-compiler-cache-shell.yml
   test:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -147,7 +147,7 @@ jobs:
       - name: Verify complete native recipe, refusal and source controls
         run: mise run test
   single-job:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test single job
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test single job
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -230,7 +230,7 @@ jobs:
         with:
           status: ${{ job.status }}
   single-job-rust-cli:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test single job Rust CLI (${{ matrix.platform }}-${{ matrix.arch }})
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test single job Rust CLI (${{ matrix.platform }}-${{ matrix.arch }})
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
@@ -346,14 +346,14 @@ jobs:
           status: ${{ job.status }}
           entry: 1-${{ matrix.platform }}-${{ matrix.arch }}
   single-job-second-wave:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test single job second wave
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test single job second wave
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/test-single-job-second-wave.yml
   windows-sdk-setup:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test Windows (${{ matrix.runner }})
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test Windows (${{ matrix.runner }})
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
@@ -438,7 +438,7 @@ jobs:
       - name: Verify canonical workflow paths and generated ownership
         run: '"$COOKBOOK_BOOTSTRAP_PYTHON" -m unittest discover -s tests -p test_workflow_names.py -v'
   ubuntu-mirrors:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test Ubuntu mirrors
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test Ubuntu mirrors
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -450,7 +450,7 @@ jobs:
       - name: Prove native APT fallback with signed Ubuntu data and download-only packages
         run: sudo -n --preserve-env=GITHUB_ACTIONS /usr/bin/python3 -I -B tests/qualify_ubuntu_ci_mirrors.py
   ubuntu-ci-setup:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test Ubuntu (${{ matrix.runner }}, ${{ matrix.profile }})
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test Ubuntu (${{ matrix.runner }}, ${{ matrix.profile }})
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
@@ -509,7 +509,7 @@ jobs:
           openssl version
           gcc --version
   postgresql-client:
-    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Test PostgreSQL client
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test PostgreSQL client
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

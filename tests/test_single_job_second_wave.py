@@ -55,7 +55,7 @@ class Generation(SecondWave):
         self.assertNotIn('needs', jobs['build-test'])
         self.assertEqual(jobs['build-test-wave2']['needs'], 'build-test')
         self.assertEqual(jobs['build-test-host']['needs'], ['build-test', 'build-test-wave2'])
-        draft_name = "${{ case(github.event.pull_request.draft, 'Draft - ', '') }}"
+        draft_name = "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}"
         self.assertEqual(jobs['build-test']['name'], draft_name + 'Build and test (${{ matrix.platform }}-${{ matrix.arch }})')
         self.assertEqual(jobs['build-test-wave2']['name'], draft_name + 'Build and test (${{ matrix.platform }}-${{ matrix.arch }} wave 2)')
         self.assertEqual(jobs['build-test-host']['name'], draft_name + INTEGRATION)
@@ -563,7 +563,7 @@ class CompanionGeneration(Companions):
         jobs = self.jobs()
         self.assertEqual(list(jobs), ['build-test', 'build-test-host'])
         self.assertEqual(jobs['build-test-host']['needs'], 'build-test')
-        draft_name = "${{ case(github.event.pull_request.draft, 'Draft - ', '') }}"
+        draft_name = "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}"
         self.assertEqual(jobs['build-test-host']['name'], draft_name + INTEGRATION)
         self.assertNotIn('wave 2', self.files()[CHECK])
         self.assertNotIn('build-test-wave2', self.files()[CHECK])
