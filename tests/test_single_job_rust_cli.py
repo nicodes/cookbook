@@ -182,7 +182,7 @@ class Generation(Source):
         self.assertEqual(single_job_workflows.required_checks(self.config), CHECKS)
         rows = re.findall(r'^          - id: .*\n            runner: .*\n            platform: (.*)\n            arch: (.*)\n', GOLDEN, flags=re.MULTILINE)
         self.assertEqual(['Build and test (' + platform + '-' + arch + ')' for platform, arch in rows], CHECKS)
-        self.assertIn("github.event.pull_request.draft && 'Draft · ' || '' }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n", GOLDEN)
+        self.assertIn("case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n", GOLDEN)
 
     def test_dependency_policy_must_list_every_platform_check_and_no_aggregate(self):
         listed = json.dumps(CHECKS)
