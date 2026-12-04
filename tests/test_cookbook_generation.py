@@ -194,6 +194,38 @@ class CookbookGeneration(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b'workflow differs from the pinned recipe generator', result.stderr)
 
+    def test_tools_action_pin_bumps_are_accepted_but_other_drift_is_not(self):
+        revision = 'a' * 40
+        pin = 'uses: nicodes/tools/setup@' + revision
+        original = ('name: Maintenance\non: workflow_dispatch\njobs:\n  check:\n    runs-on: ubuntu-24.04\n'
+                    '    steps:\n      - name: Set up\n        ' + pin + '\n        with:\n          tools: python\n'
+                    '      - uses: actions/checkout@' + 'd' * 40 + '\n')
+        target = self.root / '.github/workflows/maintenance.yml'
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+        def check(text):
+            target.write_text(text)
+            with patch.object(generator, 'workflow_files', return_value={'.github/workflows/maintenance.yml': original}):
+                generator.check_workflows(self.root, revision)
+
+        check(original)
+        check(original.replace(pin, 'uses: nicodes/tools/setup@' + 'b' * 40 + ' # v1.2.3'))
+        check(original.replace(pin, 'uses: nicodes/tools/setup@' + 'c' * 40))
+        other = 'b' * 40
+        rejected = [
+            original.replace(pin, 'uses: nicodes/tools/other@' + other),
+            original.replace(pin, 'uses: actions/setup@' + other),
+            original.replace('actions/checkout@' + 'd' * 40, 'actions/checkout@' + other),
+            original.replace(pin, 'uses: nicodes/cookbook/setup@' + other),
+            original.replace(pin, 'uses: nicodes/tools/setup@v2'),
+            original.replace(pin, 'uses: nicodes/tools/setup@' + 'B' * 40),
+            original.replace(pin, 'uses: nicodes/tools/setup@' + other).replace('python', 'bun'),
+            original.replace(pin, 'uses: nicodes/tools/setup@' + other) + '# extra\n',
+        ]
+        for text in rejected:
+            with self.assertRaisesRegex(ValueError, 'workflow differs'):
+                check(text)
+
     def test_late_authorizer_can_render_its_already_admitted_data_without_reloading_source(self):
         revision='a'*40
         expected=generator.workflow_files(self.root,revision)

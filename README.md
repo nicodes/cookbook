@@ -32,7 +32,7 @@ python3 "$COOKBOOK_ROOT/cookbook/generate.py" \
   --root . --revision "$COOKBOOK_REF" --workflows --check
 ```
 
-The second command checks canonical source without running contributor tasks. Edit the native recipe declaration and regenerate the entrypoint and callers together. Regeneration removes obsolete generated workflows while preserving separately authored workflows.
+The second command checks canonical source without running contributor tasks. Edit the native recipe declaration and regenerate the entrypoint and callers together. Regeneration removes obsolete generated workflows while preserving separately authored workflows. The workflow check compares generated callers exactly, except that it accepts a different 40-hex commit (and trailing comment) on a `uses: nicodes/tools/<subpath>@<sha>` line, so Dependabot can bump Tools action pins; the check stays offline and every other difference fails.
 
 Generated `mise.toml` binds the Cookbook revision and recipe data. Cookbook's own `mise.toml` pins its dependency on [Tools](https://github.com/nicodes/tools), a collection of independent reusable tools and Actions. Consumers cannot substitute a different Tools revision. Receipts bind both actual sources.
 
