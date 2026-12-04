@@ -88,7 +88,7 @@ jobs:
         timeout-minutes: 3
         run: python3 -I -B "$TOOLS_ROOT/helpers/documentation-policy.py"
       - name: Prepare the native container runtime
-        uses: nicodes/tools/podman-ci@6a651cc9c59c0cec127f987bcbac0074352e88b5
+        uses: nicodes/tools/podman-ci@4140131329728b6367d34d70fcd5b020c3bbb988
         timeout-minutes: 5
       - name: Record the actual tested source and native workflow inputs
         if: github.event_name != 'merge_group'
@@ -519,7 +519,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare native Podman
-        uses: nicodes/tools/podman-ci@6a651cc9c59c0cec127f987bcbac0074352e88b5
+        uses: nicodes/tools/podman-ci@4140131329728b6367d34d70fcd5b020c3bbb988
       - name: Verify actual leased client containment, backend expiry and owned cleanup
         timeout-minutes: 8
         run: sudo -n /usr/bin/python3 -I -B -S tests/postgres_client_native.py
