@@ -55,9 +55,12 @@ class Generation(SecondWave):
         self.assertNotIn('needs', jobs['build-test'])
         self.assertEqual(jobs['build-test-wave2']['needs'], 'build-test')
         self.assertEqual(jobs['build-test-host']['needs'], ['build-test', 'build-test-wave2'])
-        self.assertEqual(jobs['build-test']['name'], 'Build and test (${{ matrix.platform }}-${{ matrix.arch }})')
-        self.assertEqual(jobs['build-test-wave2']['name'], 'Build and test (${{ matrix.platform }}-${{ matrix.arch }} wave 2)')
-        self.assertEqual(jobs['build-test-host']['name'], INTEGRATION)
+        draft_name = "${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft · ' || '' }}"
+        self.assertEqual(jobs['build-test']['name'], draft_name + 'Build and test (${{ matrix.platform }}-${{ matrix.arch }})')
+        self.assertEqual(jobs['build-test-wave2']['name'], draft_name + 'Build and test (${{ matrix.platform }}-${{ matrix.arch }} wave 2)')
+        self.assertEqual(jobs['build-test-host']['name'], draft_name + INTEGRATION)
+        for job in jobs.values():
+            self.assertEqual(job['if'], "${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}")
 
     def test_each_wave_is_a_literal_matrix_of_the_declared_platforms(self):
         jobs = self.jobs()
