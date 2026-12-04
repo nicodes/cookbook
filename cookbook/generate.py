@@ -316,6 +316,25 @@ def task_command(operation):
     return ['mise', 'run', operation]
 
 
+TOOLS_PIN = re.compile(r'^(.*\buses: nicodes/tools/[^@\s]+@)[0-9a-f]{40}(?:[ \t]+#.*)?$')
+
+
+def same_but_tools_pins(actual, expected):
+    """Equal, except Dependabot may move the commit of `nicodes/tools/<subpath>` action pins (offline)."""
+    if actual == expected:
+        return True
+    actual, expected = actual.split('\n'), expected.split('\n')
+    if len(actual) != len(expected):
+        return False
+    for got, want in zip(actual, expected):
+        if got == want:
+            continue
+        got_pin, want_pin = TOOLS_PIN.match(got), TOOLS_PIN.match(want)
+        if not (got_pin and want_pin and got_pin.group(1) == want_pin.group(1)):
+            return False
+    return True
+
+
 def check_workflows(root, revision):
     """Generated workflow source is UTF-8 on every runner, independent of locale."""
     files = workflow_files(root, revision)
@@ -323,7 +342,7 @@ def check_workflows(root, revision):
     if obsolete:
         raise ValueError('retired recipe files must be removed: ' + ', '.join(obsolete))
     for name, expected in files.items():
-        if (Path(root) / name).read_text(encoding='utf-8') != expected:
+        if not same_but_tools_pins((Path(root) / name).read_text(encoding='utf-8'), expected):
             raise ValueError('workflow differs from the pinned recipe generator: ' + name)
     workflow_names.check(workflow_names.sources(root))
 
