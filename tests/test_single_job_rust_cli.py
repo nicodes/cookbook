@@ -50,7 +50,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft · ' || '' }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})
+    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false

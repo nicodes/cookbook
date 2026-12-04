@@ -32,7 +32,7 @@ def defer_draft_jobs(workflow):
     def job(match):
         name, condition = match.groups()
         condition = f'({condition}) && !({DRAFT_PR})' if condition else f'!({DRAFT_PR})'
-        return (f"    name: ${{{{ {DRAFT_PR} && 'Draft · ' || '' }}}}{name}\n"
+        return (f"    name: ${{{{ case(github.event.pull_request.draft, 'Draft - ', '') }}}}{name}\n"
                 f'    if: ${{{{ {condition} }}}}\n')
 
     jobs = re.sub(r'^    name: (.+)\n(?:    if: (.+)\n)?', job, jobs, flags=re.MULTILINE)

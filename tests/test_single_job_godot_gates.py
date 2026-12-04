@@ -90,7 +90,7 @@ def job(name, runner, timeout, build, test, *, gate=None, condition=None, cookbo
     """
     pin = '@' + REVISION
     ident = 'build' if role == 'build' else 'build-test' if gate is None else 'build-test-' + gate[0]
-    text = ('  ' + ident + ":\n    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft · ' || '' }}"
+    text = ('  ' + ident + ":\n    name: ${{ case(github.event.pull_request.draft, 'Draft - ', '') }}"
             + name + "\n    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}\n")
     if role == 'consume':
         text += '    needs: build\n'

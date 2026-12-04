@@ -276,7 +276,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: ${{{{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft · ' || '' }}}}Build and test
+    name: ${{{{ case(github.event.pull_request.draft, 'Draft - ', '') }}}}Build and test
     if: ${{{{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}}}
     runs-on: {runner}
     timeout-minutes: {timeout}
@@ -378,7 +378,7 @@ jobs:
             path.write_text(path.read_text().split('\n[ci]')[0] + text)
             self.assertEqual(generator.workflow_files(self.root, 'a' * 40)['.github/workflows/build-and-test.yml'], legacy)
         self.assertIn('  push:\n    branches: [main]\n', legacy)
-        self.assertIn("github.event.pull_request.draft && 'Draft · ' || '' }}Build and test\n", legacy)
+        self.assertIn("case(github.event.pull_request.draft, 'Draft - ', '') }}Build and test\n", legacy)
         self.assertIn('    uses: nicodes/cookbook/.github/workflows/build-and-test-host.yml@' + 'a' * 40, legacy)
         self.assertNotIn('nicodes/cookbook/prepare', legacy)
 
