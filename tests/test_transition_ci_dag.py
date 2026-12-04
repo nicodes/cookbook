@@ -81,11 +81,11 @@ class TransitionSourceCI(unittest.TestCase):
                 self.assertEqual(set(caller['jobs']), {'validate'} if single_host else {'validate', 'build-test'})
                 route = caller['jobs']['validate']
                 self.assertEqual(route['uses'], 'nicodes/cookbook/.github/workflows/' + workflow + '@' + REVISION)
-                self.assertNotIn('if', route)
+                self.assertEqual(route['if'], "${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}")
                 self.assertNotIn('merge-gate', route['with'])
                 self.assertNotIn('recipe', route['with'])
                 if single_host:
-                    self.assertEqual(route['name'], 'Build and test')
+                    self.assertEqual(route['name'], "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test")
                     self.assertEqual(route['with']['mode'], 'full')
                 self.assertEqual(route['with']['source'], '${{ inputs.source || github.sha }}')
                 self.assertEqual(set(route['permissions'].values()), {'read'})
@@ -93,8 +93,8 @@ class TransitionSourceCI(unittest.TestCase):
     def test_terminal_result_requires_the_full_route_even_when_it_is_skipped(self):
         _, caller = self.caller('rust-cli')
         job = caller['jobs']['build-test']
-        self.assertEqual(job['name'], 'Build and test')
-        self.assertEqual(job['if'], 'always()')
+        self.assertEqual(job['name'], "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test")
+        self.assertEqual(job['if'], "${{ (always()) && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}")
         self.assertEqual(job['needs'], ['validate'])
         self.assertEqual(job['permissions'], {})
         self.assertEqual(job['timeout-minutes'], 1)

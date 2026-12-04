@@ -37,9 +37,9 @@ class WindowsSourcePreparation(unittest.TestCase):
     def test_provider_required_result_cannot_hide_any_missing_failed_or_skipped_platform_job(self):
         jobs = read_yaml((SDK_ROOT / '.github/workflows/build-and-test.yml').read_text())['jobs']
         aggregate = jobs['build-test']
-        self.assertEqual(aggregate['name'], 'Build and test')
+        self.assertEqual(aggregate['name'], "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test")
         self.assertEqual(set(aggregate['needs']), set(jobs) - {'build-test'})
-        self.assertEqual(aggregate['if'], 'always()')
+        self.assertEqual(aggregate['if'], "${{ (always()) && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}")
         script = aggregate['steps'][0]['run'].replace('python3 -I -B -', shlex.quote(sys.executable) + ' -I -B -', 1)
         valid = {name: {'result': 'success', 'outputs': {}} for name in aggregate['needs']}
         def execute(value):
