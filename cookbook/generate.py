@@ -19,6 +19,24 @@ ATTRIBUTES_END = '# END GENERATED COOKBOOK SOURCE ATTRIBUTES v1\n'
 ATTRIBUTES_BLOCK = (ATTRIBUTES_START + '/mise.toml -text\n/cookbook.toml -text\n' + ATTRIBUTES_END)
 HOST_SOURCE_JOB = 'Build and test'
 HOST_SOURCE_CHECK = HOST_SOURCE_JOB + ' / Test'
+DRAFT_PR = "github.event_name == 'pull_request' && github.event.pull_request.draft"
+DRAFT_RUN_PREFIX = 'Build and test · Draft PR #'
+
+
+def defer_draft_jobs(workflow):
+    """Keep draft events off runners and out of the required check names."""
+    header, jobs = workflow.split('\njobs:\n', 1)
+    header = header.replace("&& format('PR #{0}', github.event.pull_request.number)",
+                            "&& format('{0}PR #{1}', github.event.pull_request.draft && 'Draft ' || '', github.event.pull_request.number)")
+
+    def job(match):
+        name, condition = match.groups()
+        condition = f'({condition}) && !({DRAFT_PR})' if condition else f'!({DRAFT_PR})'
+        return (f"    name: ${{{{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}}}{name}\n"
+                f'    if: ${{{{ {condition} }}}}\n')
+
+    jobs = re.sub(r'^    name: (.+)\n(?:    if: (.+)\n)?', job, jobs, flags=re.MULTILINE)
+    return header + '\njobs:\n' + jobs
 
 
 def completion_jobs(revision, runner):
@@ -205,9 +223,12 @@ jobs:
                     or any(name not in required_checks for name in expected_checks) or policy.get('dispatch_workflow') != expected_dispatch
                     or policy.get('mode') not in {'auto', 'review', 'merge-on-green'}):
                 raise ValueError('native dependency policy must require full PR CI and the declared main workflow')
-            caller += """  request:
+            caller += f"""  request:
     name: Review dependencies
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    if: >-
+      (github.event_name != 'pull_request_target' || github.event.pull_request.draft == false) &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' &&
+      !startsWith(github.event.workflow_run.display_title, '{DRAFT_RUN_PREFIX}')))
     uses: nicodes/cookbook/.github/workflows/dependency-policy.yml@PIN
     permissions:
       contents: write
@@ -251,6 +272,7 @@ jobs:
         files[source_ci] = files[source_ci].replace('    name: Test\n', f'    name: {HOST_SOURCE_JOB}\n', 1)
     else:
         files[source_ci] += completion_jobs(revision, ci['runner'])
+    files[source_ci] = defer_draft_jobs(files[source_ci])
     workflow_names.check(files)
     return files
 

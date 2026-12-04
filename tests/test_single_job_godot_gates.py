@@ -90,7 +90,8 @@ def job(name, runner, timeout, build, test, *, gate=None, condition=None, cookbo
     """
     pin = '@' + REVISION
     ident = 'build' if role == 'build' else 'build-test' if gate is None else 'build-test-' + gate[0]
-    text = '  ' + ident + ':\n    name: ' + name + '\n'
+    text = ('  ' + ident + ":\n    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}"
+            + name + "\n    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}\n")
     if role == 'consume':
         text += '    needs: build\n'
     if condition:
@@ -121,7 +122,7 @@ def job(name, runner, timeout, build, test, *, gate=None, condition=None, cookbo
 
 HEADER = """# Generated cookbook caller. Change recipe data and regenerate.
 name: Build and test
-run-name: "Build and test · ${{ github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}"
+run-name: "Build and test · ${{ github.event.pull_request.number && format('{0}PR #{1}', github.event.pull_request.draft && 'Draft ' || '', github.event.pull_request.number) || github.ref_name }}"
 'on':
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

@@ -13,7 +13,10 @@ permissions: {}
 jobs:
   request:
     name: Review dependencies
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    if: >-
+      (github.event_name != 'pull_request_target' || github.event.pull_request.draft == false) &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' &&
+      !startsWith(github.event.workflow_run.display_title, 'Build and test · Draft PR #')))
     uses: nicodes/cookbook/.github/workflows/dependency-policy.yml@7020748ab255d1200661e64b554419ac3839e220
     permissions:
       contents: write

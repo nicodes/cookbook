@@ -29,7 +29,7 @@ CHECK = '.github/workflows/build-and-test.yml'
 
 GOLDEN = """# Generated cookbook caller. Change recipe data and regenerate.
 name: Build and test
-run-name: "Build and test · ${{ github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}"
+run-name: "Build and test · ${{ github.event.pull_request.number && format('{0}PR #{1}', github.event.pull_request.draft && 'Draft ' || '', github.event.pull_request.number) || github.ref_name }}"
 'on':
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -50,7 +50,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: Build and test (${{ matrix.platform }}-${{ matrix.arch }})
+    name: ${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,7 +182,7 @@ class Generation(Source):
         self.assertEqual(single_job_workflows.required_checks(self.config), CHECKS)
         rows = re.findall(r'^          - id: .*\n            runner: .*\n            platform: (.*)\n            arch: (.*)\n', GOLDEN, flags=re.MULTILINE)
         self.assertEqual(['Build and test (' + platform + '-' + arch + ')' for platform, arch in rows], CHECKS)
-        self.assertIn('    name: Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n', GOLDEN)
+        self.assertIn("case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test (${{ matrix.platform }}-${{ matrix.arch }})\n", GOLDEN)
 
     def test_dependency_policy_must_list_every_platform_check_and_no_aggregate(self):
         listed = json.dumps(CHECKS)
@@ -213,7 +214,9 @@ class Generation(Source):
         self.assertEqual(self.files()[CHECK], legacy)
         self.assertIn('uses: nicodes/cookbook/.github/workflows/build-and-test-native.yml@' + PIN, legacy)
         self.assertIn('  push:\n    branches: [main]\n  workflow_dispatch:', legacy)
-        self.assertIn('  build-test:\n    name: Build and test\n    if: always()\n    needs: [validate]', legacy)
+        result = legacy.split('\n  build-test:\n', 1)[1]
+        self.assertIn("    if: ${{ (always()) && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}\n", result)
+        self.assertIn('    needs: [validate]', result)
         self.assertNotIn('matrix', legacy)
         self.assertNotIn('nicodes/cookbook/prepare', legacy)
         self.policy(['Build and test'])

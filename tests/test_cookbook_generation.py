@@ -264,7 +264,7 @@ class CookbookGeneration(unittest.TestCase):
         cookbook = cookbook or revision
         return f"""# Generated cookbook caller. Change recipe data and regenerate.
 name: Build and test
-run-name: "Build and test · ${{{{ github.event.pull_request.number && format('PR #{{0}}', github.event.pull_request.number) || {run_name_source}github.ref_name }}}}"
+run-name: "Build and test · ${{{{ github.event.pull_request.number && format('{{0}}PR #{{1}}', github.event.pull_request.draft && 'Draft ' || '', github.event.pull_request.number) || {run_name_source}github.ref_name }}}}"
 'on':
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -276,7 +276,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    name: Build and test
+    name: ${{{{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}}}Build and test
+    if: ${{{{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}}}
     runs-on: {runner}
     timeout-minutes: {timeout}
 {environment}    permissions:
@@ -377,7 +378,8 @@ jobs:
             path.write_text(path.read_text().split('\n[ci]')[0] + text)
             self.assertEqual(generator.workflow_files(self.root, 'a' * 40)['.github/workflows/build-and-test.yml'], legacy)
         self.assertIn('  push:\n    branches: [main]\n', legacy)
-        self.assertIn('    name: Build and test\n    uses: nicodes/cookbook/.github/workflows/build-and-test-host.yml@' + 'a' * 40, legacy.replace('    name: Test\n', '    name: Build and test\n'))
+        self.assertIn("case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test\n", legacy)
+        self.assertIn('    uses: nicodes/cookbook/.github/workflows/build-and-test-host.yml@' + 'a' * 40, legacy)
         self.assertNotIn('nicodes/cookbook/prepare', legacy)
 
 
