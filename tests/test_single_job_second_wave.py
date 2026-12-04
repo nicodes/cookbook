@@ -563,7 +563,8 @@ class CompanionGeneration(Companions):
         jobs = self.jobs()
         self.assertEqual(list(jobs), ['build-test', 'build-test-host'])
         self.assertEqual(jobs['build-test-host']['needs'], 'build-test')
-        self.assertEqual(jobs['build-test-host']['name'], INTEGRATION)
+        draft_name = "${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft · ' || '' }}"
+        self.assertEqual(jobs['build-test-host']['name'], draft_name + INTEGRATION)
         self.assertNotIn('wave 2', self.files()[CHECK])
         self.assertNotIn('build-test-wave2', self.files()[CHECK])
 
